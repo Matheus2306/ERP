@@ -1,0 +1,27 @@
+.cash-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .9rem 1.25rem;
+  margin: 0;
+}
+
+.cash-details dt {
+  color: var(--muted);
+  font-size: .86rem;
+}
+
+.cash-details dd {
+  margin: .25rem 0 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.cash-total {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

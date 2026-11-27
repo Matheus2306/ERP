@@ -1,0 +1,27 @@
+.access-user-email {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  color: #4e665f;
+}
+
+.access-state {
+  display: inline-block;
+  padding: .2rem .55rem;
+  border-radius: 1rem;
+  background: #e7f4e9;
+  color: #23543a;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.access-state--blocked {
+  background: #fbe9e6;
+  color: #852d23;
+}
+
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}

@@ -21,10 +21,40 @@ A interface abre em [http://127.0.0.1:8080](http://127.0.0.1:8080). O Compose pu
 
 Defina as variáveis em `.env` antes da primeira inicialização, se precisar substituir os valores fictícios. O arquivo fica fora do Git. `docker compose stop` interrompe os serviços e mantém os dados.
 
+## Operar a demonstração
+
+1. Entre com a conta administrativa da tabela. Em **Loja e usuários**, cadastre operadores e atribua um perfil. Perfis nomeados usam os conjuntos de permissões de administrador, gerente, caixa, estoque ou financeiro.
+2. Em **Produtos**, cadastre um item fictício com SKU único e preço. Em **Estoque**, selecione o produto e confirme a abertura de 10 unidades.
+3. Em **Caixa**, abra uma sessão com o fundo de troco e o motivo. Em **Vendas**, procure o SKU, adicione 2 unidades, salve o rascunho e confirme em dinheiro.
+4. Confira o saldo de 8 unidades e o recebimento na sessão do caixa. Feche a sessão com o valor contado. Um administrador ou gerente pode estornar a venda com motivo. O estoque e o caixa mostram os lançamentos compensatórios.
+
 ## Verificar
 
+Com Node.js 24 ou superior e Chrome disponíveis, rode as suítes na stack local. O teste HTTP cria dados fictícios com identificadores próprios e imprime a prova da disputa pela última unidade.
+
 ```sh
-node scripts/acceptance.mjs --cards=E02
+node scripts/acceptance.mjs
+npm --prefix frontend ci
+npm --prefix frontend run test:ui
+docker compose restart db api web
+docker compose up -d --wait
+node scripts/acceptance.mjs --persisted
 ```
+
+Para apontar as suítes a outra porta, defina `ERP_URL` com a URL completa. Se substituir as credenciais no Compose, disponibilize `ERP_DEMO_ADMIN_EMAIL` e `ERP_DEMO_ADMIN_PASSWORD` também no terminal que roda os testes.
+
+O workflow de CI usa uma pilha própria e define `ERP_TEST_PROJECT` com o nome do projeto Compose. Nesse modo, o teste espera as duas confirmações chegarem ao bloqueio de estoque do PostgreSQL e força um erro de commit para verificar a reversão da transação.
+
+## Migrações e recuperação
+
+A migração é aplicada na partida da API. Para guardar um ponto de recuperação antes de alterar o esquema, gere um dump completo e copie-o para um local fora do Git.
+
+```powershell
+New-Item -ItemType Directory -Force .local | Out-Null
+docker compose exec -T db pg_dump -U erp -d erp -Fc -f /tmp/erp.dump
+docker compose cp db:/tmp/erp.dump .local/erp.dump
+```
+
+Restaure o dump em um PostgreSQL separado, com a versão correspondente do aplicativo, e confira o estoque, as vendas e o fechamento antes de usar os dados recuperados.
 
 O [registro de execução](docs/execucao.md) acompanha os cartões e suas evidências.

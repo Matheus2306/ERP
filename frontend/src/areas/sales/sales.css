@@ -1,0 +1,17 @@
+.sales-layout { display: grid; align-items: start; gap: 1rem; min-width: 0; }
+.sale-sku { display: block; color: var(--muted); margin-top: .15rem; }
+.sale-discount { width: min(100%, 10.5rem); }
+.sale-quantity { min-width: 4.3rem; max-width: 5rem; }
+.sale-totals { margin: 0; display: grid; gap: .6rem; width: min(100%, 23rem); }
+.sale-totals > div { display: flex; justify-content: space-between; gap: 1.2rem; }
+.sale-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sale-total { border-top: 1px solid var(--line); padding-top: .65rem; font-size: 1.2rem; font-weight: 720; }
+.sale-audit, .sale-cancel { border-top: 1px solid var(--line); padding-top: 1rem; }
+.sale-audit { display: grid; gap: .6rem; margin: 0; }
+.sale-audit dt { color: var(--muted); font-size: .84rem; }
+.sale-audit dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+
+@media (min-width: 1220px) {
+  .sales-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+  .sale-document:only-child { grid-column: 1 / -1; }
+}

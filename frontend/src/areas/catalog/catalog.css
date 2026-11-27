@@ -1,0 +1,30 @@
+.catalog-codes {
+  display: block;
+  margin-top: .22rem;
+  color: var(--muted);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.catalog-price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.catalog-inactive {
+  background: #efefeb;
+  color: #595b55;
+}
+
+.catalog-actions {
+  min-width: 10.25rem;
+}
+
+.catalog-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+}

@@ -11,6 +11,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (options.body != null) headers.set('Content-Type', 'application/json')
   const response = await fetch('/api' + path, { ...options, headers, credentials: 'same-origin' })
   if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/me') {
+      window.dispatchEvent(new Event('erp:session-ended'))
+    }
     const problem = await response.json().catch(() => null)
     throw new ApiError(response.status, problem?.detail ?? ({
       400: 'Confira os dados informados.',

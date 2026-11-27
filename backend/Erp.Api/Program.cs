@@ -1,4 +1,10 @@
 using Erp.Api.Data;
+using Erp.Api.Modules.Access;
+using Erp.Api.Modules.Cash;
+using Erp.Api.Modules.Catalog;
+using Erp.Api.Modules.Sales;
+using Erp.Api.Modules.Stock;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -6,6 +12,7 @@ var connection = builder.Configuration.GetConnectionString("Erp")
     ?? throw new InvalidOperationException("Configure ConnectionStrings__Erp.");
 builder.Services.AddDbContext<ErpDb>(options => options.UseNpgsql(connection));
 builder.Services.AddProblemDetails();
+builder.Services.AddAccess();
 
 var app = builder.Build();
 app.UseExceptionHandler();
@@ -25,15 +32,30 @@ app.Use(async (context, next) =>
 
     await next(context);
 });
+app.UseAuthentication();
+app.UseAuthorization();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<ErpDb>().Database.MigrateAsync();
+    var db = scope.ServiceProvider.GetRequiredService<ErpDb>();
+    await db.Database.MigrateAsync();
+    await AccessRegistration.SeedAccessAsync(
+        db, app.Configuration, scope.ServiceProvider.GetRequiredService<IPasswordHasher<ErpUser>>());
 }
 
-app.MapGet("/api/health", async (ErpDb db, CancellationToken ct) =>
+var api = app.MapGroup("/api").RequireAuthorization();
+api.MapGet("/health", async (ErpDb db, CancellationToken ct) =>
     await db.Stores.AnyAsync(ct)
         ? Results.Ok(new { status = "ok" })
-        : Results.Problem("Loja de demonstração indisponível.", statusCode: 503));
+        : Results.Problem("Loja de demonstração indisponível.", statusCode: 503))
+    .AllowAnonymous();
+api.MapAccess();
+api.MapCatalog();
+api.MapCatalogSearch();
+api.MapCash();
+api.MapStock();
+api.MapSales();
+api.MapCashSales();
+api.MapSaleCancellation();
 
 await app.RunAsync();

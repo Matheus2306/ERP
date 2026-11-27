@@ -1,0 +1,13 @@
+.product-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) auto;
+  gap: .65rem;
+  align-items: end;
+  justify-content: start;
+}
+
+@media (max-width: 440px) {
+  .product-search-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
