@@ -1,0 +1,23 @@
+:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #19312b;
+  background: #f7f8f4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, select, textarea { font: inherit; }
+.setup { margin: clamp(2rem, 12vh, 8rem) auto; padding: 2rem; max-width: 36rem; }
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: .7rem;
+  background: #dcf286;
+  color: #172d26;
+  font-weight: 800;
+  font-size: 1.3rem;
+}

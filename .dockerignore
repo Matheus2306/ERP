@@ -1,0 +1,10 @@
+.git
+.github
+.local
+**/.env*
+**/node_modules
+**/dist
+**/coverage
+**/bin
+**/obj
+**/TestResults
