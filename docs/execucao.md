@@ -22,7 +22,7 @@ As premissas da demonstração autorizadas no pedido satisfazem o pré-requisito
 ## Integração e evidências
 
 - E02, base local `faf4de6`. Build da API, TypeScript, build da interface, ESLint e `docker compose config --quiet` passaram. Docker Engine 29.9.2, Compose 5.6.1 e PostgreSQL 17.12. Os três serviços ficaram saudáveis. O aceite HTTP carregou o bundle e recebeu `200 {"status":"ok"}`. Alterei o nome fictício da loja para gravar um marcador, reiniciei `db api web`, consultei o mesmo marcador e restaurei o nome inicial.
-- E02, handoff de `e02_infra`. Compose expõe somente a interface via loopback, Nginx encaminha a API, e o CI tem gatilhos para push e pull request. A sonda da API passou nos cenários HTTP 200 e 503. O workflow será exercitado com a suíte completa quando os cartões estiverem integrados.
+- E02, handoff de `e02_infra`. Compose expõe a interface via loopback, Nginx encaminha a API, e o CI tem gatilhos para push e pull request. A sonda da API passou nos cenários HTTP 200 e 503.
 - E03, migração `AccessAndUsers` aplicada em PostgreSQL pelo Compose. Build, TypeScript, lint, HTTP e Chrome passaram. A API devolveu 403 para acesso administrativo direto de caixa e 401 para cookies anteriores à mudança de perfil e ao bloqueio. A revisão independente de `e02_infra` identificou que o aceite inclui criar um perfil. O agente de E03 acrescentou perfis nomeados baseados em cinco conjuntos de permissões. O teste HTTP validou criação, duplicidade e atribuição e o Chrome percorreu criação de perfil e usuário, login e bloqueio.
 - E04 e E07 começaram em paralelo após E03. E04 escreve somente `Modules/Catalog` e `areas/catalog`. E07 escreve somente `Modules/Cash` e `areas/cash`. Ambos usam o checkout `main` com caminhos exclusivos. A coordenação mantém migrações, registro dos módulos, estrutura comum e testes.
 - E04, migração `CatalogProducts`. Build, TypeScript, lint, HTTP e Chrome passaram. A API recusou SKU duplicado mesmo com caixa e espaços diferentes e continuou devolvendo o mesmo produto após inativação. E05 (somente arquivos de busca) e E06 (somente `Modules/Stock` e `areas/stock`) foram atribuídos em paralelo após esse aceite.
@@ -39,8 +39,25 @@ As premissas da demonstração autorizadas no pedido satisfazem o pré-requisito
 - E11 atribuído após E09 e E10. `e03_acesso` possui o estorno em `Modules/Sales` e `areas/sales`, com coordenação do esquema e dos testes.
 - E11, migração `SaleCancellations`. Build, TypeScript, lint, HTTP e Chrome passaram. Duas chamadas de estorno com a mesma venda e motivo registraram uma compensação de estoque, uma de caixa e um evento auditado. A venda original, o motivo e o operador estão no histórico. O teste restaurou 10 unidades de um produto inativado sem reativá-lo. A revisão independente de `e02_infra` aprovou a transação e a preservação do fechamento. A API e a interface distinguem estorno pré-fechamento de compensação posterior e o teste fez o estorno disputar o bloqueio com o fechamento.
 
+## Instância entregue
+
+Docker Compose serve a demonstração em [127.0.0.1:8080](http://127.0.0.1:8080), com os três serviços saudáveis. A venda fictícia `4E58E719` aparece em **Vendas**. O SKU `DEMO-AURORA-CAFE` registra a abertura de 10, a baixa de 2, o saldo de 8 e um recebimento de R$ 25,00. O caixa dessa venda fechou com R$ 125,00 esperados e contados. O SKU `DEMO-AURORA-CHA` tem 10 unidades disponíveis para repetir o percurso. O Chrome conferiu o histórico e o saldo na instância entregue e verificou a página de vendas em viewport de 390 px.
+
+## Verificação final
+
+| Fase | Evidência |
+| --- | --- |
+| Build | API Release com zero erros e avisos. As imagens de API e frontend foram construídas e os serviços ficaram saudáveis pelo Compose. |
+| Tipos e formato | TypeScript sem erros, ESLint sem avisos e `dotnet format --verify-no-changes --no-restore --severity warn` aprovado. |
+| Testes e cobertura | Os aceites focados de E02–E11 passaram, incluindo os percursos de E03–E11 no Chrome. A API instrumentada executou E03–E11 contra PostgreSQL 17.12, com 1.063 de 1.136 linhas cobertas (93,6%). O relatório em `.local/api-coverage.cobertura.xml` exclui migrações geradas e a fábrica de design do EF. |
+| Segurança | A varredura dos arquivos de aplicação e as consultas de avisos de dependências NuGet transitivas e npm retornaram zero ocorrências. Os testes exercitaram 401 após revogação, 403 em API direta e revalidação de desconto na confirmação. |
+| Código e migrações | Revisões independentes de acesso, estoque, rascunho, caixa, confirmação e estorno registradas acima. `git diff --cached --check` passou e o EF confirmou que o esquema atualizado corresponde ao modelo no commit `216ec7b`. Em banco isolado, o downgrade foi rejeitado e as nove migrações e os três estornos foram preservados. |
+| Integração contínua | Evento `push` do commit `216ec7b` aprovado no Act 0.2.98 em Windows com Compose isolado. Passaram 10 grupos de aceite HTTP, 9 testes no Chromium e a checagem de persistência depois do reinício de `db`, `api` e `web`. A checagem confirmou venda, disputa, estorno, estoque e fechamento. O job terminou com código 0 e removeu a pilha de CI. Log em `.local/ci-act-push.log`. |
+
 ## Bloqueios
 
-Resolvido em E02. O terminal padrão isolado não enxerga o Docker Desktop nem alcança os registros. A coordenação usou a conta Windows autorizada para iniciar o Docker já instalado e executar builds e testes locais.
+- E02, resolvido. O terminal padrão isolado não enxerga o Docker Desktop nem alcança os registros. A coordenação usou a conta Windows autorizada para iniciar o Docker já instalado e executar builds e testes locais.
 
-E08. O subagente recebeu erro de créditos depois de gravar o backend. A coordenação assumiu a interface, a migração e o aceite a partir dos arquivos gravados.
+- E08, resolvido. O subagente recebeu erro de créditos depois de gravar o backend. A coordenação assumiu a interface, a migração e o aceite a partir dos arquivos gravados.
+
+- CI local, resolvido. O primeiro ensaio encontrou o cache relativo do Act incompatível com o caminho de trabalho no Windows. O ensaio seguinte detectou erro no reaproveitamento de cookies do cliente de teste após a troca de perfil. O caminho absoluto do cache e o tratamento de cookies foram confirmados na execução final.

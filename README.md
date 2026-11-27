@@ -4,7 +4,7 @@ Demonstração local de varejo para uma loja, com operação online e dados fict
 
 ## Executar
 
-Com Docker Desktop iniciado em modo Linux, ou Docker Engine com o plugin Compose, execute na pasta do ERP:
+Use Docker Desktop em modo Linux ou Docker Engine com o plugin Compose. Execute o comando na pasta do ERP.
 
 ```sh
 docker compose up -d --build --wait
