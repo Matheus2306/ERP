@@ -44,9 +44,15 @@ public static class SaleCancellationEndpoints
             return Results.Ok(SaleResponse.From(sale));
         }
 
-        if (sale.Status != Sale.Confirmed || sale.CashSessionId is not Guid cashSessionId)
+        if (sale.Status != Sale.Confirmed)
         {
             return Conflict("Somente vendas confirmadas podem ser estornadas.");
+        }
+
+        if (sale.CashSessionId is not Guid cashSessionId ||
+            await db.Set<SaleReturn>().AnyAsync(entry => entry.SaleId == id, ct))
+        {
+            return Conflict("Use uma devolução para corrigir os itens dessa venda.");
         }
 
         var cashSession = await CashSession.LockAsync(db, cashSessionId, ct);
@@ -61,6 +67,11 @@ public static class SaleCancellationEndpoints
         if (quantities.Count == 0 || products.Count != quantities.Count)
         {
             return Conflict("Um ou mais itens da venda original estão indisponíveis.");
+        }
+
+        if (products.Any(product => product.OnHand > int.MaxValue - quantities[product.Id]))
+        {
+            return Conflict("A quantidade devolvida ultrapassa o limite de saldo do produto.");
         }
 
         var actor = user.UserId();

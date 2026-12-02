@@ -1,0 +1,55 @@
+.stock-count-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.stock-count-amounts > div {
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  padding: .75rem 1rem;
+}
+
+.stock-count-amounts dt,
+.stock-count-code,
+.stock-count-events {
+  color: var(--muted);
+}
+
+.stock-count-amounts dd {
+  margin: .3rem 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-count-code {
+  display: block;
+}
+
+.stock-count-products,
+.stock-count-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stock-count-products li {
+  border-bottom: 1px solid var(--line);
+  padding: .5rem 0;
+}
+
+.form-grid.stock-count-search {
+  align-items: end;
+  grid-template-columns: minmax(min(100%, 16rem), 1fr) auto;
+}
+
+.stock-count-document {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .form-grid.stock-count-search {
+    grid-template-columns: 1fr;
+  }
+}

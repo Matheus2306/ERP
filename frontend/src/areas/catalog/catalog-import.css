@@ -1,0 +1,18 @@
+.catalog-import-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .8rem;
+}
+
+.catalog-import-format summary { cursor: pointer; font-weight: 650; }
+.catalog-import-format code { display: block; margin-block: .7rem; overflow-wrap: anywhere; }
+.catalog-import-format p + p { margin-top: .4rem; }
+.catalog-import-detail { display: block; margin-top: .35rem; color: var(--muted); }
+.catalog-import-error { background: #fbeaea; color: #8e3030; }
+.catalog-import-existing { background: #efefeb; color: #595b55; }
+
+@media (max-width: 580px) {
+  .catalog-import-file { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .catalog-import-file .field { width: 100%; }
+}

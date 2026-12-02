@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../api'
+import { saleRoute } from '../../navigation'
 import { Notice } from '../../ui'
 import type { CashSession } from '../cash/types'
 
 type CashState = { session?: CashSession; error?: string }
 
-export function CashConfirmation({ busy, confirming, onConfirm }: {
+export function CashConfirmation({ busy, confirming, saleId, onConfirm }: {
   busy: boolean
   confirming: boolean
+  saleId: string
   onConfirm: (cashSessionId: string) => void
 }) {
   const [cash, setCash] = useState<CashState>()
@@ -37,7 +39,12 @@ export function CashConfirmation({ busy, confirming, onConfirm }: {
           ? <Notice tone="error">{cash.error}</Notice>
           : <Notice>Abra uma sessão de caixa para confirmar a venda em dinheiro.</Notice>}
         <div className="actions">
-          {!cash.error && <a className="button button--secondary" href="#caixa">Ir para o caixa</a>}
+          {!cash.error && <a className="button button--secondary" href={saleRoute('caixa', saleId)} onClick={(event) => {
+            if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+              // Retain the draft in the entry the browser's Back button returns to.
+              window.history.replaceState(window.history.state, '', saleRoute('vendas', saleId))
+            }
+          }}>Ir para o caixa</a>}
           <button type="button" className="button button--secondary" disabled={busy} onClick={retry}>
             Consultar caixa novamente
           </button>

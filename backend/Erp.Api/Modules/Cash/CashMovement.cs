@@ -1,4 +1,5 @@
 using Erp.Api.Modules.Access;
+using Erp.Api.Modules.Sales;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -10,6 +11,7 @@ public static class CashMovementKinds
     public const string Withdrawal = "withdrawal";
     public const string Receipt = "receipt";
     public const string Reversal = "reversal";
+    public const string Refund = "refund";
 }
 
 public sealed class CashMovement
@@ -24,6 +26,7 @@ public sealed class CashMovement
     public ErpUser Actor { get; init; } = null!;
     public DateTimeOffset CreatedAt { get; init; }
     public Guid? SaleId { get; init; }
+    public Guid? ReturnId { get; init; }
     public bool PostClose { get; init; }
 }
 
@@ -33,9 +36,11 @@ public sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashMov
     {
         builder.ToTable("cash_movements", table => table.HasCheckConstraint("ck_cash_movements_origin", $"""
             ("Kind" IN ('{CashMovementKinds.Supply}', '{CashMovementKinds.Withdrawal}')
-             AND "Amount" > 0 AND "SaleId" IS NULL AND NOT "PostClose")
-            OR ("Kind" = '{CashMovementKinds.Receipt}' AND "Amount" >= 0 AND "SaleId" IS NOT NULL AND NOT "PostClose")
-            OR ("Kind" = '{CashMovementKinds.Reversal}' AND "Amount" >= 0 AND "SaleId" IS NOT NULL)
+             AND "Amount" > 0 AND "SaleId" IS NULL AND "ReturnId" IS NULL AND NOT "PostClose")
+            OR ("Kind" = '{CashMovementKinds.Receipt}' AND "Amount" >= 0 AND "SaleId" IS NOT NULL
+                AND "ReturnId" IS NULL AND NOT "PostClose")
+            OR ("Kind" = '{CashMovementKinds.Reversal}' AND "Amount" >= 0 AND "SaleId" IS NOT NULL AND "ReturnId" IS NULL)
+            OR ("Kind" = '{CashMovementKinds.Refund}' AND "Amount" > 0 AND "SaleId" IS NOT NULL AND "ReturnId" IS NOT NULL)
             """));
         builder.Property(movement => movement.Id).ValueGeneratedNever();
         builder.Property(movement => movement.Kind).HasMaxLength(12);
@@ -45,7 +50,9 @@ public sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashMov
             .HasForeignKey(movement => movement.CashSessionId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(movement => movement.Actor).WithMany().HasForeignKey(movement => movement.ActorId)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SaleReturn>().WithOne().HasForeignKey<CashMovement>(movement => movement.ReturnId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(movement => new { movement.SaleId, movement.Kind })
-            .IsUnique().HasFilter("\"SaleId\" IS NOT NULL");
+            .IsUnique().HasFilter(""" "SaleId" IS NOT NULL AND "ReturnId" IS NULL """);
     }
 }

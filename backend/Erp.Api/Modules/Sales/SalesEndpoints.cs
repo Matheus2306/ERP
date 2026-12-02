@@ -20,6 +20,7 @@ public static class SalesEndpoints
         routes.MapGet("", ListAsync);
         routes.MapGet("/{id:guid}", GetAsync);
         routes.MapPut("/{id:guid}", SaveDraftAsync);
+        routes.MapPut("/{id:guid}/customer", LinkCustomerAsync);
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, ErpDb db, CancellationToken ct)
@@ -184,21 +185,77 @@ public static class SalesEndpoints
     private static bool CanDiscount(ClaimsPrincipal user) =>
         user.IsInRole(AccessRoles.Admin) || user.IsInRole(AccessRoles.Manager);
 
+    private static async Task<IResult> LinkCustomerAsync(
+        Guid id, LinkCustomerRequest request, ClaimsPrincipal user, ErpDb db, CancellationToken ct)
+    {
+        if (request.CustomerId == Guid.Empty)
+        {
+            return Results.Problem("Informe um cliente válido.", statusCode: 400);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var sale = await Sale.LockAsync(db, id, ct);
+        if (sale is null)
+        {
+            return Results.Problem("Venda não encontrada.", statusCode: 404);
+        }
+
+        if (sale.CreatedById != user.UserId())
+        {
+            return Results.Problem("Somente o responsável pelo rascunho pode alterá-lo.", statusCode: 403);
+        }
+
+        if (sale.Status != Sale.Draft)
+        {
+            return Results.Problem("O vínculo só pode ser alterado em um rascunho.", statusCode: 409);
+        }
+
+        if (sale.CustomerId != request.CustomerId)
+        {
+            string? name = null;
+            if (request.CustomerId is Guid customerId)
+            {
+                name = await db.Set<Customer>().Where(customer => customer.Id == customerId)
+                    .Select(customer => customer.Name).SingleOrDefaultAsync(ct);
+                if (name is null)
+                {
+                    return CustomerEndpoints.NotFound();
+                }
+            }
+
+            sale.CustomerId = request.CustomerId;
+            sale.CustomerName = name;
+            sale.UpdatedAt = ErpTime.UtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+
+        await db.Entry(sale).Collection(entry => entry.Items).LoadAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(SaleResponse.From(sale));
+    }
+
     private sealed record DraftRequest(DraftItemRequest?[]? Items, decimal? Discount);
     private sealed record DraftItemRequest(Guid ProductId, int Quantity);
+
+    private sealed record LinkCustomerRequest
+    {
+        public required Guid? CustomerId { get; init; }
+    }
 }
 
 public sealed record SaleResponse(
     Guid Id, Guid CreatedById, string Status, decimal Subtotal, decimal Discount, decimal Total,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ConfirmedAt, Guid? CashSessionId,
     List<SaleItemResponse> Items, DateTimeOffset? CancelledAt, Guid? CancelledById, string? CancelledByName,
-    string? CancellationReason)
+    string? CancellationReason, Guid? CustomerId, string? CustomerName,
+    string PaymentMethod, string? PaymentReference)
 {
     public static SaleResponse From(Sale sale) => new(
         sale.Id, sale.CreatedById, sale.Status, sale.Subtotal, sale.Discount, sale.Total,
         sale.CreatedAt, sale.UpdatedAt, sale.ConfirmedAt, sale.CashSessionId,
         sale.Items.OrderBy(item => item.Sku, StringComparer.Ordinal).Select(SaleItemResponse.From).ToList(),
-        sale.CancelledAt, sale.CancelledById, sale.CancelledBy?.Name, sale.CancellationReason);
+        sale.CancelledAt, sale.CancelledById, sale.CancelledBy?.Name, sale.CancellationReason,
+        sale.CustomerId, sale.CustomerName, sale.PaymentMethod, sale.PaymentReference);
 }
 
 public sealed record SaleItemResponse(

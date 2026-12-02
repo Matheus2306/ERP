@@ -1,4 +1,10 @@
 export type SaleStatus = 'draft' | 'confirmed' | 'cancelled'
+export type SalePaymentMethod = 'cash' | 'pix' | 'card'
+
+export type SaleConfirmation =
+  | { paymentMethod: 'cash'; cashSessionId: string }
+  | { paymentMethod: 'pix'; accountId: 'bank'; reference: string; creditConfirmed: true }
+  | { paymentMethod: 'card'; reference: string; dueDate: string }
 
 export type SaleItem = {
   productId: string
@@ -25,6 +31,16 @@ export type Sale = {
   cancelledById: string | null
   cancelledByName: string | null
   cancellationReason: string | null
+  customerId: string | null
+  customerName: string | null
+  paymentMethod: SalePaymentMethod
+  paymentReference: string | null
+}
+
+export const salePaymentLabels: Record<SalePaymentMethod, string> = {
+  cash: 'Dinheiro',
+  pix: 'Pix externo',
+  card: 'Cartão em uma parcela',
 }
 
 export const saleStatusLabels: Record<SaleStatus, string> = {

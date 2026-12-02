@@ -244,7 +244,7 @@ public static class CashEndpoints
             session.Movements.OrderByDescending(movement => movement.CreatedAt).ThenBy(movement => movement.Id)
                 .Select(movement => new MovementResponse(
                     movement.Id, movement.Kind, movement.Amount, movement.Reason, movement.ActorId, movement.Actor.Name,
-                    movement.CreatedAt, movement.SaleId, movement.PostClose)).ToList()));
+                    movement.CreatedAt, movement.SaleId, movement.PostClose, movement.ReturnId)).ToList()));
 
     private static IResult NotFound() =>
         Results.Problem("Sessão de caixa não encontrada.", statusCode: 404);
@@ -254,14 +254,14 @@ public static class CashEndpoints
 
     private static MovementResponse ToMovementResponse(CashMovement movement, string actorName) =>
         new(movement.Id, movement.Kind, movement.Amount, movement.Reason, movement.ActorId, actorName, movement.CreatedAt,
-            movement.SaleId, movement.PostClose);
+            movement.SaleId, movement.PostClose, movement.ReturnId);
 
     private sealed record OpenRequest(Guid? OperationId, decimal? OpeningAmount, string? Reason);
     private sealed record MovementRequest(Guid? OperationId, string? Kind, decimal? Amount, string? Reason);
     private sealed record CloseRequest(decimal? CountedAmount);
     private sealed record MovementResponse(
         Guid Id, string Kind, decimal Amount, string Reason, Guid ActorId, string ActorName, DateTimeOffset CreatedAt,
-        Guid? SaleId, bool PostClose);
+        Guid? SaleId, bool PostClose, Guid? ReturnId);
     private sealed record SessionResponse(
         Guid Id, Guid OpenedById, string OpenedByName, decimal OpeningAmount, string OpeningReason,
         DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, Guid? ClosedById, string? ClosedByName,

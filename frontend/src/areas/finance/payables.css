@@ -1,0 +1,33 @@
+.payable-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.payable-totals > div {
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  padding: .75rem 1rem;
+}
+
+.payable-totals dt {
+  color: var(--muted);
+}
+
+.payable-totals dd {
+  margin: .3rem 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.payable-overdue {
+  color: #963232;
+  background: #fbeaea;
+}
+
+.payable-settlement-detail {
+  display: block;
+  color: var(--muted);
+  font-size: .85em;
+}

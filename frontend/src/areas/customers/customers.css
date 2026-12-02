@@ -1,0 +1,21 @@
+.customer-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .75rem;
+}
+
+.sale-customer {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.sale-customer .customer-name {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 475px) {
+  .customer-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

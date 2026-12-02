@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Erp.Api.Data;
 using Erp.Api.Modules.Access;
 using Microsoft.EntityFrameworkCore;
@@ -11,8 +12,15 @@ public static class CatalogSearchEndpoints
             policy.RequireRole(AccessRoles.Admin, AccessRoles.Manager, AccessRoles.Stock, AccessRoles.Cashier));
 
     private static async Task<IResult> SearchAsync(
-        string? q, int? page, int? pageSize, ErpDb db, CancellationToken ct)
+        string? q, int? page, int? pageSize, bool? includeInactive, ClaimsPrincipal user, ErpDb db, CancellationToken ct)
     {
+        var showInactive = includeInactive == true;
+        if (showInactive && !user.IsInRole(AccessRoles.Admin) && !user.IsInRole(AccessRoles.Manager) &&
+            !user.IsInRole(AccessRoles.Stock))
+        {
+            return Results.Forbid();
+        }
+
         var term = q?.Trim();
         if (term is { Length: > Product.NameLimit })
         {
@@ -27,10 +35,10 @@ public static class CatalogSearchEndpoints
             return Results.Problem("Informe uma página positiva e um tamanho entre 1 e 100.", statusCode: 400);
         }
 
-        var query = db.Set<Product>().AsNoTracking().Where(product => product.Active);
+        var query = db.Set<Product>().AsNoTracking().Where(product => showInactive || product.Active);
         if (!string.IsNullOrEmpty(term))
         {
-            var pattern = $"%{EscapeLike(term)}%";
+            var pattern = PostgresSearch.ContainsLiteral(term);
             query = query.Where(product =>
                 EF.Functions.ILike(product.Name, pattern, "\\") ||
                 EF.Functions.ILike(product.Sku, pattern, "\\") ||
@@ -41,9 +49,4 @@ public static class CatalogSearchEndpoints
         var items = await query.OrderBy(product => product.Sku).Skip((int)offset).Take(size).ToListAsync(ct);
         return Results.Ok(new ProductPage(items.ConvertAll(ProductResponse.From), total, number, size));
     }
-
-    private static string EscapeLike(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
 }

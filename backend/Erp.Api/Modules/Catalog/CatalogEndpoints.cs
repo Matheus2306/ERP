@@ -1,5 +1,4 @@
 using Erp.Api.Data;
-using Erp.Api.Domain;
 using Erp.Api.Modules.Access;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -44,19 +43,12 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> CreateAsync(ProductRequest request, ErpDb db, CancellationToken ct)
     {
-        if (request.Normalize() is not { } edit)
+        if (request.Validate().Product is not { } edit)
         {
             return InvalidProduct();
         }
 
-        var product = new Product
-        {
-            Sku = edit.Sku,
-            Name = edit.Name,
-            Category = edit.Category,
-            Price = edit.Price,
-            Barcode = edit.Barcode,
-        };
+        var product = edit.Create();
         db.Add(product);
 
         return await SaveProductAsync(db, product, created: true, ct);
@@ -64,7 +56,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> UpdateAsync(Guid id, ProductRequest request, ErpDb db, CancellationToken ct)
     {
-        if (request.Normalize() is not { } edit)
+        if (request.Validate().Product is not { } edit)
         {
             return InvalidProduct();
         }
@@ -122,33 +114,6 @@ public static class CatalogEndpoints
         Results.Problem(
             "Confira SKU, nome, categoria, unidade UN, preço de até R$ 9.999.999,99 com duas casas decimais e código de barras.",
             statusCode: 400);
-
-    private sealed record ProductRequest(
-        string? Sku, string? Name, string? Category, string? Unit, decimal? Price, string? Barcode)
-    {
-        public ProductEdit? Normalize()
-        {
-            var sku = Sku?.Trim().ToUpperInvariant();
-            var name = Name?.Trim();
-            var category = Category?.Trim();
-            var unit = Unit?.Trim().ToUpperInvariant() ?? Product.UnitCode;
-            var barcode = Barcode?.Trim();
-
-            if (sku is not { Length: > 0 and <= Product.SkuLimit } ||
-                name is not { Length: > 0 and <= Product.NameLimit } ||
-                category is not { Length: > 0 and <= Product.CategoryLimit } ||
-                unit != Product.UnitCode ||
-                Price is not decimal price || !Money.IsValid(price) ||
-                barcode is { Length: > Product.BarcodeLimit })
-            {
-                return null;
-            }
-
-            return new ProductEdit(sku, name, category, price, string.IsNullOrEmpty(barcode) ? null : barcode);
-        }
-    }
-
-    private sealed record ProductEdit(string Sku, string Name, string Category, decimal Price, string? Barcode);
 }
 
 internal sealed record ProductResponse(

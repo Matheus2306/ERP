@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../../api'
+import { saleRoute } from '../../navigation'
 import { dateTime, money, Notice, PageHeader } from '../../ui'
 import type { SessionUser } from '../access/types'
 import type { CashMovement, CashMovementKind, CashSession } from './types'
@@ -11,9 +12,10 @@ const movementLabels: Record<CashMovementKind, string> = {
   withdrawal: 'Sangria',
   receipt: 'Recebimento',
   reversal: 'Estorno',
+  refund: 'Restituição de venda',
 }
 
-export function CashPage({ user }: { user: SessionUser }) {
+export function CashPage({ user, returnSaleId }: { user: SessionUser; returnSaleId?: string }) {
   const [sessions, setSessions] = useState<CashSession[]>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -63,6 +65,9 @@ export function CashPage({ user }: { user: SessionUser }) {
       <PageHeader title="Caixa" description="Abra uma sessão e acompanhe o dinheiro do caixa."
         action={<button type="button" className="button button--secondary" onClick={reload}
           disabled={!sessions && !error}>Atualizar</button>} />
+      {returnSaleId && <div>
+        <a className="button button--secondary" href={saleRoute('vendas', returnSaleId)}>Voltar à venda</a>
+      </div>}
       {error ? <Notice tone="error">{error}</Notice> : sessions ? (
         <div className="stack">
           {current ? <MovementPanel key={current.id} session={current}

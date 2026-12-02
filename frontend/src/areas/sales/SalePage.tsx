@@ -1,21 +1,34 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, errorMessage } from '../../api'
 import { dateTime, money, Notice, PageHeader } from '../../ui'
 import type { SessionUser } from '../access/types'
 import { ProductSearch } from '../catalog/ProductSearch'
 import type { Product } from '../catalog/types'
-import { CashConfirmation } from './CashConfirmation'
-import { saleStatusLabels, type Sale, type SaleItem } from './types'
+import { CustomerSearch } from '../customers/CustomerSearch'
+import { SalePaymentConfirmation } from './SalePaymentConfirmation'
+import { SaleReturnsPanel } from './SaleReturnsPanel'
+import { salePaymentLabels, saleStatusLabels, type Sale, type SaleConfirmation, type SaleItem } from './types'
 import './sales.css'
 
 type CartItem = Omit<SaleItem, 'quantity' | 'lineTotal'> & { quantity: number | '' }
 type Feedback = { tone: 'error' | 'success'; message: string; canReload?: boolean }
 
+const confirmationMessages: Record<SaleConfirmation['paymentMethod'], string> = {
+  cash: 'Venda confirmada. Recebimento registrado.',
+  pix: 'Venda confirmada. Crédito Pix registrado.',
+  card: 'Venda confirmada. Recebível de cartão registrado.',
+}
+
 function lineTotal(item: CartItem) {
   return Math.round(item.unitPrice * 100) * Number(item.quantity) / 100
 }
 
-export function SalePage({ user }: { user: SessionUser }) {
+export function SalePage({ user, resumeSaleId, startNewSale, clearSaleRoute }: {
+  user: SessionUser
+  resumeSaleId?: string
+  startNewSale: boolean
+  clearSaleRoute: () => void
+}) {
   const [records, setRecords] = useState<Sale[]>()
   const [fetchError, setFetchError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -28,7 +41,14 @@ export function SalePage({ user }: { user: SessionUser }) {
   const [confirming, setConfirming] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>()
-  const busy = pending || confirming || cancelling
+  const [resumeFailure, setResumeFailure] = useState<{ id: string; message: string }>()
+  const discardDialog = useRef<HTMLDialogElement>(null)
+  const selectedId = selected?.id
+  const needsDraft = !!resumeSaleId && resumeSaleId !== selectedId
+  const resumeError = needsDraft && resumeFailure?.id === resumeSaleId ? resumeFailure?.message : undefined
+  const resuming = needsDraft && !resumeError
+  const busy = pending || confirming || cancelling || resuming
+  const hasChanges = dirty && (items.length > 0 || !!selected || Number(discount) > 0)
   const canManageSales = user.role === 'admin' || user.role === 'gerente'
   const editing = !selected || (selected.status === 'draft' && selected.createdById === user.id)
   const subtotal = editing && dirty ? items.reduce((sum, item) => sum + lineTotal(item), 0) : selected?.subtotal ?? 0
@@ -48,14 +68,46 @@ export function SalePage({ user }: { user: SessionUser }) {
     return () => controller.abort()
   }, [attempt])
 
-  function select(sale?: Sale) {
+  const select = useCallback((sale?: Sale) => {
     setId(sale?.id ?? crypto.randomUUID())
     setSelected(sale)
     setItems(sale?.items ?? [])
     setDiscount(String(sale?.discount ?? 0))
     setDirty(false)
     setFeedback(undefined)
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!resumeSaleId || resumeSaleId === selectedId) return
+    const controller = new AbortController()
+    api<Sale>('/sales/' + resumeSaleId, { signal: controller.signal })
+      .then((sale) => { if (!controller.signal.aborted) select(sale) })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setResumeFailure({ id: resumeSaleId, message: errorMessage(failure) })
+      })
+    return () => controller.abort()
+  }, [resumeSaleId, selectedId, select])
+
+  useLayoutEffect(() => {
+    const dialog = discardDialog.current
+    return () => { dialog?.close() }
+  }, [])
+
+  const requestNewSale = useCallback(() => {
+    if (hasChanges) {
+      const dialog = discardDialog.current
+      if (dialog && !dialog.open) dialog.showModal()
+      return
+    }
+    clearSaleRoute()
+    select()
+  }, [clearSaleRoute, hasChanges, select])
+
+  useEffect(() => {
+    if (!startNewSale || busy) return
+    clearSaleRoute()
+    requestNewSale()
+  }, [busy, clearSaleRoute, requestNewSale, startNewSale])
 
   function acceptSale(sale: Sale, message: string) {
     select(sale)
@@ -104,16 +156,16 @@ export function SalePage({ user }: { user: SessionUser }) {
     }
   }
 
-  async function confirm(cashSessionId: string) {
+  async function confirm(payment: SaleConfirmation) {
     if (!selected || selected.status !== 'draft' || dirty || busy) return
     setConfirming(true)
     setFeedback(undefined)
     try {
       const sale = await api<Sale>(`/sales/${selected.id}/confirm`, {
         method: 'POST',
-        body: JSON.stringify({ cashSessionId, expectedUpdatedAt: selected.updatedAt }),
+        body: JSON.stringify({ ...payment, expectedUpdatedAt: selected.updatedAt }),
       })
-      acceptSale(sale, 'Venda confirmada. Recebimento registrado.')
+      acceptSale(sale, confirmationMessages[sale.paymentMethod])
     } catch (failure) {
       setFeedback({
         tone: 'error',
@@ -122,6 +174,27 @@ export function SalePage({ user }: { user: SessionUser }) {
       })
     } finally {
       setConfirming(false)
+    }
+  }
+
+  async function linkCustomer(customerId: string | null) {
+    if (!selected || !editing || dirty || busy) return
+    setPending(true)
+    setFeedback(undefined)
+    try {
+      const sale = await api<Sale>(`/sales/${selected.id}/customer`, {
+        method: 'PUT',
+        body: JSON.stringify({ customerId }),
+      })
+      acceptSale(sale, customerId ? 'Cliente vinculado.' : 'Vínculo removido.')
+    } catch (failure) {
+      setFeedback({
+        tone: 'error',
+        message: errorMessage(failure),
+        canReload: failure instanceof ApiError && failure.status === 409,
+      })
+    } finally {
+      setPending(false)
     }
   }
 
@@ -141,7 +214,7 @@ export function SalePage({ user }: { user: SessionUser }) {
 
   async function cancel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selected || selected.status !== 'confirmed' || !canManageSales || busy) return
+    if (!selected || selected.status !== 'confirmed' || selected.paymentMethod !== 'cash' || !canManageSales || busy) return
     const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim()
     if (!reason) {
       setFeedback({ tone: 'error', message: 'Informe o motivo do estorno.' })
@@ -169,7 +242,22 @@ export function SalePage({ user }: { user: SessionUser }) {
   return (
     <div className="page">
       <PageHeader title="Vendas" action={<button className="button button--secondary" type="button"
-        disabled={busy} onClick={() => select()}>Nova venda</button>} />
+        disabled={busy} onClick={requestNewSale}>Nova venda</button>} />
+      <dialog className="sale-discard panel stack" ref={discardDialog} aria-labelledby="sale-discard-title"
+        aria-describedby="sale-discard-message">
+        <h2 id="sale-discard-title">Descartar alterações da venda?</h2>
+        <p id="sale-discard-message">Ao iniciar outra venda, você perde as alterações que ainda não foram salvas.</p>
+        <form method="dialog" className="actions">
+          <button className="button button--secondary" type="submit">Continuar venda</button>
+          <button className="button button--danger" type="button" onClick={() => {
+            discardDialog.current?.close()
+            clearSaleRoute()
+            select()
+          }}>Descartar e iniciar nova venda</button>
+        </form>
+      </dialog>
+      {resuming && <Notice>Carregando rascunho da venda…</Notice>}
+      {resumeError && <Notice tone="error">{resumeError}</Notice>}
       <div className="sales-layout">
         {editing && <ProductSearch onSelect={addProduct} />}
         <section className="panel stack sale-document" aria-labelledby="sale-document-title">
@@ -225,6 +313,10 @@ export function SalePage({ user }: { user: SessionUser }) {
               </button>
             </div>}
           </form>
+          {selected && (selected.customerName || (editing && !dirty)) && (
+            <SaleCustomer key={selected.id} sale={selected} canLink={editing && !dirty}
+              busy={busy} onLink={(customerId) => void linkCustomer(customerId)} />
+          )}
           {selected?.confirmedAt && <SaleHistoryDetails sale={selected} />}
           {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
           {feedback?.canReload && <div>
@@ -232,10 +324,12 @@ export function SalePage({ user }: { user: SessionUser }) {
               onClick={() => void reloadSale()}>Atualizar venda</button>
           </div>}
           {selected && editing && !dirty && (
-            <CashConfirmation key={`${selected.id}:${selected.updatedAt}`} busy={busy} confirming={confirming}
-              onConfirm={(cashSessionId) => void confirm(cashSessionId)} />
+            <SalePaymentConfirmation key={`${selected.id}:${selected.updatedAt}`} busy={busy} confirming={confirming}
+              saleId={selected.id} onConfirm={(payment) => void confirm(payment)} />
           )}
-          {selected?.status === 'confirmed' && canManageSales && (
+          {selected?.status === 'confirmed' && <SaleReturnsPanel key={selected.id} sale={selected}
+            canManage={canManageSales} disabled={busy}>
+            {selected.paymentMethod === 'cash' && canManageSales && (
             <form key={selected.id} className="stack sale-cancel" onSubmit={(event) => void cancel(event)}>
               <label className="field">
                 <span>Motivo do estorno</span>
@@ -247,7 +341,8 @@ export function SalePage({ user }: { user: SessionUser }) {
                 </button>
               </div>
             </form>
-          )}
+            )}
+          </SaleReturnsPanel>}
         </section>
       </div>
       <section className="panel stack" aria-labelledby="sale-history-title">
@@ -264,19 +359,56 @@ export function SalePage({ user }: { user: SessionUser }) {
         {records && records.length > 0 && <div className="table-wrap">
           <table aria-labelledby="sale-history-title">
             <thead><tr><th scope="col">Venda</th><th scope="col">Atualizada em</th>
-              <th scope="col">Situação</th><th scope="col">Total</th><th scope="col">Ação</th></tr></thead>
+              <th scope="col">Situação</th><th scope="col">Pagamento</th>
+              <th scope="col">Total</th><th scope="col">Ação</th></tr></thead>
             <tbody>{records.map((sale) => <tr key={sale.id}>
               <td>{sale.id.slice(0, 8).toUpperCase()}</td>
               <td>{dateTime.format(new Date(sale.updatedAt))}</td>
               <td><span className="badge">{saleStatusLabels[sale.status]}</span></td>
+              <td>{sale.confirmedAt && salePaymentLabels[sale.paymentMethod]}</td>
               <td>{money.format(sale.total)}</td>
               <td><button className="button button--secondary" type="button" disabled={busy}
-                onClick={() => select(sale)}>Abrir venda</button></td>
+                onClick={() => { clearSaleRoute(); select(sale) }}>Abrir venda</button></td>
             </tr>)}</tbody>
           </table>
         </div>}
       </section>
     </div>
+  )
+}
+
+function SaleCustomer({ sale, canLink, busy, onLink }: {
+  sale: Sale
+  canLink: boolean
+  busy: boolean
+  onLink: (customerId: string | null) => void
+}) {
+  const [choosing, setChoosing] = useState(false)
+
+  function change(customerId: string | null) {
+    setChoosing(false)
+    onLink(customerId)
+  }
+
+  return (
+    <section className="stack sale-customer" aria-label="Cliente da venda">
+      <div>
+        <h3>Cliente da venda</h3>
+        {sale.customerName && <p className="customer-name">{sale.customerName}</p>}
+      </div>
+      {canLink && <div className="actions">
+        <button className="button button--secondary" type="button" disabled={busy}
+          aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+          {choosing ? 'Fechar busca' : sale.customerId ? 'Trocar cliente' : 'Escolher cliente'}
+        </button>
+        {sale.customerId && <button className="button button--quiet" type="button" disabled={busy}
+          onClick={() => change(null)}>Remover cliente</button>}
+      </div>}
+      {canLink && choosing && <CustomerSearch action={(customer) => (
+        <button className="button button--secondary" type="button" disabled={busy}
+          aria-label={'Vincular cliente ' + customer.code} onClick={() => change(customer.id)}>Vincular</button>
+      )} />}
+    </section>
   )
 }
 
@@ -287,6 +419,8 @@ function SaleHistoryDetails({ sale }: { sale: Sale }) {
         <dt>Confirmada em</dt>
         <dd><time dateTime={sale.confirmedAt}>{dateTime.format(new Date(sale.confirmedAt))}</time></dd>
       </div>}
+      <div><dt>Forma de pagamento</dt><dd>{salePaymentLabels[sale.paymentMethod]}</dd></div>
+      {sale.paymentReference && <div><dt>Referência do pagamento</dt><dd>{sale.paymentReference}</dd></div>}
       {sale.cancelledAt && <>
         <div><dt>Estornada em</dt>
           <dd><time dateTime={sale.cancelledAt}>{dateTime.format(new Date(sale.cancelledAt))}</time></dd>

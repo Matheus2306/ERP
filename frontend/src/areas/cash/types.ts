@@ -1,4 +1,4 @@
-export type CashMovementKind = 'supply' | 'withdrawal' | 'receipt' | 'reversal'
+export type CashMovementKind = 'supply' | 'withdrawal' | 'receipt' | 'reversal' | 'refund'
 
 export type CashMovement = {
   id: string
@@ -9,6 +9,7 @@ export type CashMovement = {
   actorName: string
   createdAt: string
   saleId: string | null
+  returnId: string | null
   postClose: boolean
 }
 

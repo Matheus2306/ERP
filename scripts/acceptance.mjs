@@ -4,6 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { postgresForTest } from './postgres-test.mjs'
+import { pilotChecks } from './pilot-checks.mjs'
+import { runPilotRehearsal } from './pilot-rehearsal.mjs'
 
 const baseUrl = (process.env.ERP_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '')
 const cardsArg = process.argv.find((arg) => arg.startsWith('--cards='))
@@ -644,6 +646,100 @@ await verify('E11', 'estornar com autorização, compensar e manter fechamento e
   console.log('  O estorno repetido recompôs 8 → 10 com uma compensação de estoque e uma de caixa. Fechamento anterior preservado.')
 })
 
+await verify('E12', 'cadastrar, localizar, usar e inativar fornecedor com histórico preservado', async () => {
+  const admin = await adminSession()
+  const { session: stock, user: stockUser } = await signInAs(admin, 'fornecedor-estoque', 'estoque')
+  const { session: finance } = await signInAs(admin, 'fornecedor-financeiro', 'financeiro')
+  const { session: cashier } = await signInAs(admin, 'fornecedor-caixa')
+  const tag = `E12-${suffix.toUpperCase()}`
+  const originalName = `Distribuidora São Bento ${tag}`
+  const created = await admin.post('/suppliers', { code: ` ${tag.toLowerCase()}-a `, name: ` ${originalName} ` }, 201)
+  const second = await admin.post('/suppliers', { code: tag + '-B', name: 'Fornecedor para disputa' }, 201)
+  const supplierPath = `/suppliers/${created.id}`
+  assert.equal(created.code, tag + '-A')
+  assert.equal(created.name, originalName)
+  assert.equal(created.active, true)
+  await admin.post('/suppliers', { code: ' ' + created.code.toLowerCase(), name: 'Duplicado' }, 409)
+  await admin.post('/suppliers', { code: 'INVÁLIDO', name: '\u0000' }, 400)
+  await admin.put(supplierPath, { code: second.code, name: 'Código em uso' }, 409)
+  assert.deepEqual(await admin.get(supplierPath), created)
+  await cashier.get('/suppliers', 403)
+  await stock.post('/suppliers', { code: tag, name: 'Acesso indevido' }, 403)
+  await finance.post(supplierPath + '/inactivate', undefined, 403)
+
+  const search = (session, q, status = 'all', page = 1, pageSize = 20) =>
+    session.get('/suppliers?' + new URLSearchParams({ q, status, page, pageSize }))
+  const byName = await search(stock, originalName.toLowerCase())
+  assert.deepEqual(byName.items.map(({ id }) => id), [created.id])
+  const [firstPage, nextPage] = await Promise.all([
+    search(finance, tag.toLowerCase(), 'active', 1, 1),
+    search(finance, tag.toLowerCase(), 'active', 2, 1),
+  ])
+  assert.equal(firstPage.total, 2)
+  assert.equal(nextPage.total, 2)
+  assert.deepEqual(firstPage.items.map(({ id }) => id), [created.id])
+  assert.deepEqual(nextPage.items.map(({ id }) => id), [second.id])
+  assert.equal((await search(stock, '%' + tag)).total, 0)
+  assert.equal((await search(stock, tag + '_')).total, 0)
+
+  const draftPath = `/purchases/${randomUUID()}`
+  const request = { supplierId: created.id, reference: `Nota fictícia ${tag}` }
+  await finance.put(draftPath, request, 403)
+  await stock.put(draftPath, { ...request, reference: '   ' }, 400)
+  const attempts = await Promise.all([
+    stock.call('PUT', draftPath, request, [200, 201]),
+    stock.call('PUT', draftPath, request, [200, 201]),
+  ])
+  assert.deepEqual(attempts.map(({ status }) => status).sort(), [200, 201])
+  const document = attempts[0].body
+  assert.deepEqual(attempts[1].body, document)
+  assert.equal(document.status, 'draft')
+  assert.equal(document.supplierId, created.id)
+  assert.equal(document.supplierCode, created.code)
+  assert.equal(document.supplierName, created.name)
+  assert.equal(document.createdById, stockUser.id)
+  await stock.put(draftPath, { ...request, reference: 'Outra referência' }, 409)
+  await stock.put(draftPath, { ...request, supplierId: second.id }, 409)
+
+  const edited = await admin.put(supplierPath, { code: tag + '-V2', name: 'Cadastro revisado ' + tag })
+  assert.equal(edited.id, created.id)
+  assert.equal(edited.code, tag + '-V2')
+  assert.equal(edited.name, 'Cadastro revisado ' + tag)
+  const inactive = await admin.post(supplierPath + '/inactivate')
+  assert.equal(inactive.id, created.id)
+  assert.equal(inactive.active, false)
+  assert.ok(inactive.inactivatedById && Date.parse(inactive.inactivatedAt))
+  assert.deepEqual(await admin.post(supplierPath + '/inactivate'), inactive)
+  assert.deepEqual(await finance.get(supplierPath), inactive)
+  assert.equal((await search(stock, inactive.code, 'active')).total, 0)
+  assert.deepEqual((await search(finance, inactive.code, 'inactive')).items, [inactive])
+  await stock.put(`/purchases/${randomUUID()}`, { ...request, reference: 'Novo documento' }, 409)
+  assert.deepEqual(await stock.put(draftPath, request), document)
+  assert.deepEqual(await finance.get(draftPath), document)
+  const history = await finance.get(`/purchases?supplierId=${created.id}`)
+  assert.equal(history.total, 1)
+  assert.deepEqual(history.items, [document])
+
+  const [racingDraft, stopped] = await Promise.all([
+    stock.call('PUT', `/purchases/${randomUUID()}`, { supplierId: second.id, reference: 'Documento concorrente' }, [201, 409]),
+    admin.post(`/suppliers/${second.id}/inactivate`),
+  ])
+  assert.equal(stopped.active, false)
+  assert.equal((await stock.get(`/purchases?supplierId=${second.id}`)).total, racingDraft.status === 201 ? 1 : 0)
+  await stock.put(`/purchases/${randomUUID()}`, { supplierId: second.id, reference: 'Depois da inativação' }, 409)
+
+  evidence.supplier = { registry: inactive, document }
+  console.log('  Fornecedor inativo recusou nova compra e preservou código, nome e vínculo do documento anterior.')
+})
+
+const helpers = { adminSession, signInAs, createProduct, stockOpening, openCash, saveSale, confirmSale, closeCash }
+for (const [id, description, check] of pilotChecks) {
+  await verify(id, description, () => check(helpers, evidence))
+}
+await verify('E25', 'executar o ensaio fictício com operação, estoque, financeiro e gerência', async () => {
+  evidence.pilot = await runPilotRehearsal(helpers)
+})
+
 if (persistedMode) {
   const previous = JSON.parse(await readFile(statePath, 'utf8'))
   assert.equal(previous.baseUrl, baseUrl, 'o estado salvo deve corresponder à mesma stack Compose')
@@ -668,6 +764,24 @@ if (persistedMode) {
   assert.equal(closing.difference, -1)
   assert.ok(closing.movements.some(({ id, postClose }) => id === correction.cashMovementId && postClose))
   console.log('PASS E02 persistência após reinício de venda, disputa, estorno, estoque e fechamento.')
+  assert.ok(previous.supplier, 'execute a suíte completa para preparar os dados de E12')
+  const { registry, document } = previous.supplier
+  assert.deepEqual(await admin.get(`/suppliers/${registry.id}`), registry)
+  assert.deepEqual(await admin.get(`/purchases/${document.id}`), document)
+  assert.deepEqual((await admin.get(`/purchases?supplierId=${registry.id}`)).items, [document])
+  console.log('PASS E12 persistência do fornecedor inativo e do documento vinculado após reinício.')
+  const pilot = previous.pilot
+  assert.ok(pilot, 'execute a suíte completa para preparar os dados do ensaio')
+  assert.equal((await admin.get('/products/' + pilot.ids.product + '/stock')).onHand, pilot.balances.stock)
+  assert.equal((await admin.get('/purchases/' + pilot.ids.purchase)).status, 'received')
+  assert.equal((await admin.get('/finance/payables/' + pilot.ids.payable)).outstanding, pilot.balances.payable)
+  assert.equal((await admin.get('/finance/receivables/' + pilot.ids.card)).settlement.netAmount, 72)
+  assert.equal((await admin.get('/sales/' + pilot.ids.card + '/returns')).find(({ id }) => id === pilot.ids.returned).refundStatus, 'confirmed')
+  assert.equal((await admin.get('/stock-counts/' + pilot.ids.count)).status, 'approved')
+  assert.equal((await admin.get('/opening-loads/' + pilot.ids.opening)).receivableTotal, 30)
+  const rehearsalCash = await admin.get('/cash/sessions/' + pilot.ids.cash)
+  assert.deepEqual([rehearsalCash.expectedAmount, rehearsalCash.countedAmount], [pilot.balances.expectedCash, pilot.balances.countedCash])
+  console.log('PASS E25 persistência de estoque, compra, pagamento, liquidação, devolução, contagem, abertura e fechamento.')
 } else {
   if (!chosenCards) {
     await mkdir(dirname(statePath), { recursive: true })

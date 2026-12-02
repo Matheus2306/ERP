@@ -1,4 +1,5 @@
 using Erp.Api.Modules.Cash;
+using Erp.Api.Modules.Purchasing;
 using Erp.Api.Modules.Sales;
 using Erp.Api.Modules.Stock;
 using Microsoft.EntityFrameworkCore;
@@ -19,5 +20,7 @@ public sealed class ErpDb(DbContextOptions<ErpDb> options) : DbContext(options)
             .HasForeignKey(movement => movement.SaleId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<StockMovement>().HasOne<Sale>().WithMany()
             .HasForeignKey(movement => movement.SaleId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<StockMovement>().HasOne<Purchase>().WithMany()
+            .HasForeignKey(movement => movement.PurchaseId).OnDelete(DeleteBehavior.Restrict);
     }
 }

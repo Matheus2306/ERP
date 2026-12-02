@@ -9,6 +9,7 @@ type SearchRequest = { term: string; page: number }
 
 export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => void }) {
   const [request, setRequest] = useState<SearchRequest>({ term: '', page: 1 })
+  const [term, setTerm] = useState('')
   const [completed, setCompleted] = useState<{ request: SearchRequest; result?: ProductPage; error?: string }>()
   const active = completed?.request === request ? completed : undefined
   const { result, error } = active ?? {}
@@ -28,8 +29,12 @@ export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => v
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const term = String(new FormData(event.currentTarget).get('term') ?? '').trim()
-    load(term, 1)
+    load(term.trim(), 1)
+  }
+
+  function changeTerm(value: string) {
+    setTerm(value)
+    if (value === '' && (request.term !== '' || request.page !== 1)) load('', 1)
   }
 
   return (
@@ -37,7 +42,13 @@ export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => v
       <form className="product-search-form" role="search" onSubmit={search}>
         <label className="field">
           <span>Nome, SKU ou código de barras</span>
-          <input type="search" name="term" maxLength={120} />
+          <input type="search" name="term" maxLength={120} value={term}
+            onChange={(event) => changeTerm(event.currentTarget.value)} onKeyDown={(event) => {
+              if (event.key === 'Escape' && (term !== '' || request.term !== '')) {
+                event.preventDefault()
+                changeTerm('')
+              }
+            }} />
         </label>
         <div><button type="submit" className="button">Buscar</button></div>
       </form>
@@ -55,6 +66,24 @@ export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => v
         <>
           {result.items.length === 0 ? (
             <Notice>Nenhum produto ativo encontrado.</Notice>
+          ) : onSelect ? (
+            <ul className="product-picker-results" aria-label="Resultados da busca">
+              {result.items.map((product) => (
+                <li className="product-picker-result" key={product.id}>
+                  <div className="product-picker-name">
+                    <strong>{product.name}</strong>
+                    <span className="catalog-codes">{product.sku}{product.barcode && ' · ' + product.barcode} · {product.category}</span>
+                  </div>
+                  <dl className="product-picker-details">
+                    <div><dt>Disponível</dt><dd>{product.onHand} {product.unit}</dd></div>
+                    <div><dt>Preço</dt><dd>{money.format(product.price)}</dd></div>
+                  </dl>
+                  <button type="button" className="button button--secondary"
+                    aria-label={'Adicionar ' + product.name + ' (' + product.sku + ') à venda'}
+                    onClick={() => onSelect(product)}>Adicionar</button>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="table-wrap" tabIndex={0} role="region" aria-label="Resultados da busca">
               <table>
@@ -64,7 +93,6 @@ export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => v
                     <th scope="col">Categoria</th>
                     <th scope="col">Disponível</th>
                     <th scope="col" className="catalog-price">Preço</th>
-                    {onSelect && <th scope="col">Ação</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -77,12 +105,6 @@ export function ProductSearch({ onSelect }: { onSelect?: (product: Product) => v
                       <td>{product.category}</td>
                       <td>{product.onHand} {product.unit}</td>
                       <td className="catalog-price">{money.format(product.price)}</td>
-                      {onSelect && (
-                        <td>
-                          <button type="button" className="button button--secondary" aria-label={`Adicionar ${product.sku} à venda`}
-                            onClick={() => onSelect(product)}>Adicionar</button>
-                        </td>
-                      )}
                     </tr>
                   ))}
                 </tbody>

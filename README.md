@@ -1,6 +1,6 @@
 # Vértice ERP
 
-Demonstração local de varejo para uma loja, com operação online e dados fictícios. Usa ASP.NET Core 10, React com TypeScript e PostgreSQL 17.
+ERP piloto local de varejo para uma loja, com operação online e dados fictícios. Usa ASP.NET Core 10, React com TypeScript e PostgreSQL 17.
 
 ## Executar
 
@@ -27,6 +27,8 @@ Defina as variáveis em `.env` antes da primeira inicialização, se precisar su
 2. Em **Produtos**, cadastre um item fictício com SKU único e preço. Em **Estoque**, selecione o produto e confirme a abertura de 10 unidades.
 3. Em **Caixa**, abra uma sessão com o fundo de troco e o motivo. Em **Vendas**, procure o SKU, adicione 2 unidades, salve o rascunho e confirme em dinheiro.
 4. Confira o saldo de 8 unidades e o recebimento na sessão do caixa. Feche a sessão com o valor contado. Um administrador ou gerente pode estornar a venda com motivo. O estoque e o caixa mostram os lançamentos compensatórios.
+
+O [roteiro do piloto](docs/piloto.md) percorre compras, pagamentos, devoluções, inventário, importação, saldos de abertura e relatórios.
 
 ## Verificar
 
@@ -55,6 +57,6 @@ docker compose exec -T db pg_dump -U erp -d erp -Fc -f /tmp/erp.dump
 docker compose cp db:/tmp/erp.dump .local/erp.dump
 ```
 
-Restaure o dump em um PostgreSQL separado, com a versão correspondente do aplicativo, e confira o estoque, as vendas e o fechamento antes de usar os dados recuperados.
+O [procedimento de recuperação](docs/recuperacao.md) usa um projeto Docker Compose separado, confere os dados restaurados e mede RTO e RPO.
 
 O [registro de execução](docs/execucao.md) acompanha os cartões e suas evidências.

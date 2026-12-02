@@ -1,0 +1,39 @@
+.supplier-search,
+.supplier-draft {
+  align-items: end;
+}
+
+.supplier-search {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+}
+
+.supplier-draft {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.supplier-document-code {
+  display: block;
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.supplier-inactive {
+  background: #efefeb;
+  color: #595b55;
+}
+
+.purchase-search-results {
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 660px) {
+  .supplier-search,
+  .supplier-draft {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+  }
+}

@@ -7,7 +7,10 @@ import './stock.css'
 const pageSize = 20
 const maximumOpeningQuantity = 1_000_000
 const number = new Intl.NumberFormat('pt-BR')
-const movementLabels = { opening: 'Abertura', sale: 'Venda', reversal: 'Estorno' } as const
+const movementLabels = {
+  opening: 'Abertura', sale: 'Venda', reversal: 'Estorno', purchase: 'Compra recebida',
+  'purchase-fix': 'Correção de compra', return: 'Devolução de venda', adjustment: 'Ajuste de inventário',
+} as const
 
 type Movement = {
   id: string
@@ -91,24 +94,23 @@ function ProductPicker({ selected, onSelected }: {
             setRetry((value) => value + 1)
           }}>Tentar novamente</button></div>
         </>
-      ) : result ? (
+      ) : (
         <>
-          {choices.length > 0 ? (
-            <label className="field stock-picker">
-              <span>Produto</span>
-              <select value={selected?.id ?? ''} onChange={(event) => {
-                onSelected(choices.find((product) => product.id === event.currentTarget.value))
-              }}>
-                <option value="">Selecione um produto</option>
-                {choices.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name} · {product.sku}{product.active ? '' : ' · Inativo'}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : <Notice>Nenhum produto disponível para selecionar.</Notice>}
-          {(result.total > result.pageSize || result.page > 1) && (
+          <label className="field stock-picker">
+            <span>Produto</span>
+            <select value={selected?.id ?? ''} aria-busy={!result} onChange={(event) => {
+              onSelected(choices.find((product) => product.id === event.currentTarget.value))
+            }}>
+              <option value="">{!result ? 'Carregando produtos…' : choices.length > 0
+                ? 'Selecione um produto' : 'Nenhum produto disponível para selecionar.'}</option>
+              {choices.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name} · {product.sku}{product.active ? '' : ' · Inativo'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {result && (result.total > result.pageSize || result.page > 1) && (
             <nav className="stock-pager" aria-label="Páginas de produtos">
               <span className="muted">Página {result.page} de {Math.max(1, Math.ceil(result.total / result.pageSize))}</span>
               <button type="button" className="button button--secondary" disabled={page <= 1}
@@ -118,7 +120,7 @@ function ProductPicker({ selected, onSelected }: {
             </nav>
           )}
         </>
-      ) : <Notice>Carregando produtos…</Notice>}
+      )}
     </section>
   )
 }

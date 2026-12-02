@@ -6,6 +6,36 @@
   justify-content: start;
 }
 
+.product-picker-results {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.product-picker-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .65rem;
+  align-items: end;
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+}
+
+.product-picker-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.product-picker-details { display: flex; flex-wrap: wrap; gap: .15rem .8rem; margin: 0; }
+.product-picker-details dt { color: var(--muted); font-size: .75rem; }
+.product-picker-details dd { margin: 0; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
+.product-picker-result > .button { min-height: 2.75rem; }
+
+@container (min-width: 31rem) {
+  .product-picker-result { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+  .product-picker-name { grid-column: auto; }
+}
+
 @media (max-width: 440px) {
   .product-search-form {
     grid-template-columns: minmax(0, 1fr);

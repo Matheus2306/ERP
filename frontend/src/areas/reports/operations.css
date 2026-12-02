@@ -1,0 +1,103 @@
+.operations-filter {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 12rem)) auto;
+  align-items: start;
+  justify-content: start;
+  gap: .75rem;
+}
+
+.operations-filter .button { margin-top: 1.55rem; }
+.operations-filter [aria-invalid="true"] { border-color: #9b2a2a; }
+.operations-date-error { color: #8e3030; font-weight: 500; line-height: 1.35; }
+
+.operations-metrics, .operations-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.operations-metrics > div {
+  padding: .8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: #f5f8f3;
+}
+
+.operations-metrics--featured > div {
+  background: #e7efe2;
+  padding: 1.05rem;
+}
+
+.operations-metrics dt, .operations-facts dt {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.operations-metrics dd, .operations-facts dd {
+  margin: .25rem 0 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.operations-metrics dd {
+  font-size: 1.06rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.operations-metrics--featured dd {
+  font-size: clamp(1.3rem, 2.4vw, 1.8rem);
+  letter-spacing: -.035em;
+}
+
+.operations-summary > .muted {
+  font-size: .88rem;
+}
+
+.operations-sections, .operations-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+.operations-stock-heading {
+  align-items: end;
+}
+
+.operations-stock-heading .field {
+  width: min(100%, 16rem);
+}
+
+.operations-nowrap, .operations-origin {
+  white-space: nowrap;
+}
+
+.operations-document {
+  border-color: #9db6a4;
+}
+
+.operations-document h2 {
+  scroll-margin-block: 1rem;
+}
+
+.operations-reference {
+  margin-top: .25rem;
+  overflow-wrap: anywhere;
+}
+
+.operations-document-date {
+  font-size: .84rem;
+}
+
+@media (max-width: 520px) {
+  .operations-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .operations-filter .button {
+    justify-self: start;
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+}
